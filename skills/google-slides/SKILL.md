@@ -619,7 +619,8 @@ design, so this goes through the Muttdata Apps Script web app. Its deployed
 source is [copy-slides-webapp.gs](scripts/copy-slides-webapp.gs); edit that
 copy and redeploy when the web app changes. Prefer a source slide `objectId`
 (from inspecting the template deck); `sourceSlideIndex` (1-based) is the
-fallback. `insertionIndex` sets the destination position; omit to append.
+fallback. `insertionIndex` sets the destination position (1-based, unlike the
+Slides API); omit to append.
 
 ```bash
 url="$(pass show gcloud/appscript/copy-slides/webapp-url)"
