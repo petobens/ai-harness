@@ -126,6 +126,14 @@ is genuinely a different color, not to chase this drift.
   vertically centered, and wrapped, so longer labels render cleanly.
 - Text body columns, especially the first column of a table, should be
   left-aligned. This does not apply to column titles or header cells.
+- Keep table data and row labels on one line. Set their Sheets wrap strategy to
+  `CLIP`, or use `OVERFLOW_CELL` where adjacent cells will stay empty. A PDF
+  or font-width check can miss wrapping in the live sheet.
+- Let long names clip when the visible text still distinguishes the rows. Keep
+  numbers, signs and units legible. Shorten ambiguous labels or widen the
+  column if that also works for the other tables using it. Put supporting
+  explanations in cell notes. Use the dedicated rules below for README prose
+  and model-tab narratives.
 - Numeric columns and total-row values should be right-aligned.
 - Body cells follow content-based alignment by default: text labels left,
   numbers right, and only special-purpose fields such as status flags centered
