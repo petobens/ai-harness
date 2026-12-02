@@ -73,8 +73,8 @@ Use them when they fit the task:
 - Wait for long-running commands and subagents to finish before ending your
   turn, polling in the foreground if needed. My clients do not always resume
   the agent when background work completes, so a turn that ends with a promise
-  to report later leaves the results unreported. Run subagents in the
-  foreground (in Claude Code, `run_in_background: false`).
+  to report later leaves the results unreported. In Claude Code, launch
+  subagents with `run_in_background: false`.
 
 ## Writing Preferences
 
