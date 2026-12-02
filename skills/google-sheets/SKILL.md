@@ -50,7 +50,9 @@ formatting and layout unless the user requests a restyle.
   structure, record the outputs that should remain unchanged.
 - After any edit, read the edited ranges and surrounding boundaries in both
   formula and displayed-value modes. Scan for formula errors and confirm relevant
-  totals, invariant outputs, and downstream summaries reconcile.
+  totals, invariant outputs, and downstream summaries reconcile. Read check and
+  reconciliation cells as `UNFORMATTED_VALUE`. Compare counts exactly and
+  choose a tolerance consistent with the source precision for measured values.
 - After changing model inputs or logic, check dependent narrative cells and any
   companion deck in scope for stale figures and conclusions, not just formula
   errors. Derive embedded figures from model cells where practical; review
@@ -163,6 +165,11 @@ the explanation to the question rather than a fixed response template.
 - Use parentheses when they clarify operation grouping, especially when mixing
   `+`, `-`, `*`, `/`. Prefer `=(B3*B4)/B6` over `=B3*B4/B6` and `=L19*(L4/L3)`
   over `=L19*L4/L3`.
+- In `COUNTIF` or `SUMIF`, use `"?*"` when the criterion range contains
+  text labels and formulas returning `""`. It requires at least one character.
+- When a `LET` expression does element-wise arithmetic across a range outside
+  an array context, wrap it in `ARRAYFORMULA`; otherwise Sheets returns
+  `#VALUE!`. Verify the result across multiple rows or columns.
 - Prefer the simplest clear, auditable formula. Do not introduce `LET`, helper
   variables, `XLOOKUP`, `INDEX`/`MATCH`, `ARRAYFORMULA`, or other complex
   constructs when direct arithmetic or a short native formula is easier to read.

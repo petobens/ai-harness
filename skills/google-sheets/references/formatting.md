@@ -157,6 +157,10 @@ is genuinely a different color, not to chase this drift.
   emphasis and its supporting calculation the same indentation throughout.
 - Format share or mix rows as indented, italic, and not bold. Use the concise
   label `Share (%)` when the parent row already supplies the context.
+- Indent each level consistently using the workbook's existing left padding or
+  leading spaces. A share beneath an indented component goes one level deeper.
+- When a target gap or a second unit of measure explains the primary KPI,
+  format it as a plain indented row beneath that KPI.
 
 ## Structure
 
@@ -190,7 +194,10 @@ is genuinely a different color, not to chase this drift.
   explicitly asks.
 - Leave exactly one empty spacer between distinct subtables on the same tab: one
   blank column for side-by-side, one blank row for stacked. Do not add blank rows
-  inside a table, e.g. between a title or total row and its column headers.
+  or columns inside a table, e.g. between a title or total row and its column
+  headers, or between the label column and the first value column.
+- Use consistent period order, subtotal placement and header colors across
+  related tables. Align shared periods when the tables cover the same dates.
 - Source footnotes and input-basis notes are optional, including for imported or
   pasted data. Add them only when provenance or timing provides useful context
   that is not already clear from the table. When adding one, place
@@ -237,9 +244,11 @@ is genuinely a different color, not to chase this drift.
   alone. Allow structural differences required by the calculations or the user.
 - When presenting an aggregate and its components, show the aggregate first and
   then its components. Keep that ordering consistent across related tables.
-- Avoid hidden or far-right helper tables when formulas can live directly in the
-  principal table. Put substantial reusable helper logic in a clearly named
-  dedicated tab.
+- Do not hide tabs, rows, or columns. Avoid far-right helper tables when
+  formulas can live directly in the principal table. Put a helper calculation
+  that feeds other tables in a visible, titled block on the tab that consumes
+  it, or in a clearly named dedicated tab for logic shared across tabs.
+- Give distinct calculations distinct labels that explain what each measures.
 
 ### Side-by-side tables
 

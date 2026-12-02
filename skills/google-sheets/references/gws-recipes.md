@@ -168,7 +168,13 @@ format, number format, alignment, wrap), `mergeCells`, `updateSheetProperties`
 `autoResizeDimensions`, and `addSheet` / `deleteSheet`.
 
 Copy, move, or format complete merged ranges rather than partially intersecting
-them. For small wording changes inside an existing rich-text cell, prefer
+them. `copyPaste` with `PASTE_FORMAT` also copies merges, which can hide
+destination values. When reusing formatting from a block that contains merges,
+copy only the cells needed. Re-read the destination merge ranges and header
+values afterward. For a format-only update that leaves merges intact, use
+`updateCells` with the `userEnteredFormat` field mask.
+
+For small wording changes inside an existing rich-text cell, prefer
 `findReplace` over rewriting the whole cell so its text-format runs survive. If
 rewriting is necessary, preserve and restore the runs explicitly, then verify
 their link URIs.
