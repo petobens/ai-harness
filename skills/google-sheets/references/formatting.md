@@ -322,9 +322,10 @@ and important caveats. Keep it readable and polished, but do not over-design it.
   spacer rows inside the group; one spacer follows the whole group.
 - Keep each section independently editable. Do not collapse multiple sections
   into one large rich-text narrative block.
-- Sheets does not auto-fit rows with merged wrapped cells. Set every body row's
-  height explicitly: count wrapped lines with real font metrics (about 18 px per
-  11 pt line plus 8 px), then confirm in the render that no text is clipped.
+- Leave body rows on auto-fit (`autoResizeDimensions`) when the live sheet
+  shows their merged text in full. Set an explicit height only for a row that
+  clips: count wrapped lines with real font metrics (about 18 px per 11 pt line
+  plus 8 px). A PDF export expands rows, so check fit in the live view.
 - When inserting or moving README rows, inspect the full A:E range afterward.
   Reset inherited fill, bold, alignment, and wrapping on spacer rows, and verify
   every header, label, and body row retained its intended formatting.
@@ -337,12 +338,15 @@ and important caveats. Keep it readable and polished, but do not over-design it.
   `$850k`, `$1.15M`, instead of `$14,000,000`, `$850,000`, `$1,150,000`.
 - Keep prose direct, concrete, and useful. Avoid generic AI-written framing,
   hype, filler, or content-marketing language.
-- Do not write a body cell longer than about two sentences as one unbroken
-  paragraph. Break it with line breaks (`CHAR(10)` inside formulas, a literal
-  newline in plain text): use `•` bullets for parallel points, `1.` numbering
-  for sequences or steps, and keep each item to one or two sentences. Do not
-  start a bullet with `-`, `+`, or `=`, which `USER_ENTERED` parses as a
-  formula.
+- Write body cells as prose in short paragraphs of one to three related
+  sentences, and separate paragraphs with a blank line (`CHAR(10)&CHAR(10)` in
+  formulas, two literal newlines in plain text). Avoid both an unbroken wall
+  of text and one sentence per line. Split a long sentence whose clauses are
+  joined by semicolons.
+- Use `•` bullets for parallel points, such as a list of drivers or
+  shortfalls, and `1.` numbering for sequences or steps. Keep each item to one
+  or two sentences. Do not start a bullet with `-`, `+`, or `=`, which
+  `USER_ENTERED` parses as a formula.
 
 ### Suggested README content structure
 
