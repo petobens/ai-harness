@@ -6,7 +6,13 @@ Power BI). El Scorecard mira métricas **semanales**.
 ## KPIs manuales [VERIFICADO 2026-10-30]
 
 Son los KPIs que no salen de otra tabla y se cargan a mano: Sales, Operations,
-Finance, Mixilo y Marketing.
+Finance, Mixilo, Marketing y R&D (desde 2026-11).
+
+- **`manual_kpis.auto_from`** (2026-12-02): primer mes en que el valor semanal
+  lo calcula el Scorecard y ya no se carga (hoy solo `sales_weekly_touchpoints`,
+  desde 2026-12; el target mensual sí se sigue cargando). **`start_month`**:
+  primer mes de un KPI nuevo (R&D). Para reproducir Weekly Touchpoints desde el
+  cambio, ver [las reglas de actividad y owners](tables/hubspot.md).
 
 | Objeto | Qué tiene |
 |---|---|
@@ -38,8 +44,9 @@ targets confirmados están en `control-center-pnl.md`.
 
 ## Staffing semanal [VERIFICADO 2026-10-30]
 
-`scorecard.mv_staffing_weekly` agrega `oas_views.deals_assignments_metrics` por
-semana, mes, empleado y `related_id`, con `employee_cost_of_revenue`. Columnas:
+`scorecard.mv_staffing_weekly` agrega `oas_views.deals_assignments_metrics`
+(desde 2026-11, sobre el modelo de posiciones `staffing`) por semana, mes,
+empleado y `related_id`, con `employee_cost_of_revenue`. Columnas:
 `staffed_hours`, `staffed_headcount_hours`, `staffed_cost_weighted`,
 `staffed_headcount_cost_weighted`, `staffed_standard_rate_weighted`,
 `staffed_headcount_standard_rate_weighted`.
@@ -48,7 +55,10 @@ semana, mes, empleado y `related_id`, con `employee_cost_of_revenue`. Columnas:
   utilización real.
 - **Agrupa por semana *y* por mes**: una semana que cruza dos meses aparece en
   dos filas. Para el total semanal, sumar por `week_start` sin `month_start`.
-- Cubre solo el año en curso (desde la semana que contiene el 1° de enero).
+- Cubre solo el año en curso (desde la semana que contiene el 1° de enero) y
+  **se recalcula entero en cada refresh**: un cambio en `staffing` reescribe
+  semanas pasadas. Con la migración, ene–feb 2026 bajó unos 2,6 FTE en Ops
+  (asignaciones duplicadas canceladas).
 - Los `_weighted` heredan la ponderación de `deals_assignments_metrics`: full
   weighted, sin umbral de 60 (ver `staffing.md`).
 

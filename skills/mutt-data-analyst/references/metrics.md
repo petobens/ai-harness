@@ -21,9 +21,9 @@ WHERE date >= date_trunc('month', CURRENT_DATE) - INTERVAL '11 months'
 GROUP BY 1 ORDER BY 1;
 ```
 
-- **Caveats**: meses pasados tienen tasa 100 si `kickoff = true`, así que
-  realista ≈ sin ponderar hacia atrás y la brecha se abre hacia adelante. Los
-  deals con tasa realista < 60 aportan 0.
+- **Caveats**: el override manual tiene prioridad. Sin override, un deal con
+  kickoff usa tasa 100 hasta el fin del mes en curso. Una tasa resultante menor
+  a 60 aporta 0 al forecast.
 
 ## Revenue sin ponderar (pipeline bruto)
 
@@ -69,17 +69,16 @@ WHERE date >= date_trunc('year', CURRENT_DATE)
 GROUP BY 1, 2 ORDER BY 1, 2;
 ```
 
-## Revenue por cliente / account
+## Revenue por cliente
 
 ```sql
-SELECT client,
-       SUM(realistic_amount) AS revenue,
-       COUNT(DISTINCT related_id) AS sources
-FROM pipeline.view_revenue
-WHERE date >= date_trunc('month', CURRENT_DATE)
-  AND date <  date_trunc('month', CURRENT_DATE) + INTERVAL '1 month'
+SELECT COALESCE(rs.client, NULLIF(vr.client, '')) AS client,
+       SUM(vr.realistic_amount) AS revenue
+FROM pipeline.view_revenue vr
+LEFT JOIN oas_views.deals_resolved rs ON rs.deal_id = vr.deal_id AND rs.is_hs
+WHERE vr.date >= date_trunc('month', CURRENT_DATE)
+  AND vr.date <  date_trunc('month', CURRENT_DATE) + INTERVAL '1 month'
 GROUP BY 1
-HAVING SUM(realistic_amount) > 0
 ORDER BY revenue DESC;
 ```
 
@@ -87,8 +86,12 @@ ORDER BY revenue DESC;
 
 - **Fuente**: `view_revenue.headcount` (nominal) y `realistic_headcount`
   (ponderado, mismo umbral 60)
-- Mismo patrón que revenue. Sirve para planificación de staffing contra
-  pipeline.
+- El headcount es del deal y se repite por día hábil y por line item activo.
+  Para una foto, contar el headcount una vez por `deal_id` en la fecha elegida
+  (por ejemplo, `MAX(realistic_headcount)` por deal). Para capacidad media
+  mensual, promediar los totales diarios sobre los días hábiles del mes,
+  incluyendo los días sin demanda como cero. Sumar entre días da jornadas, no
+  personas.
 
 ## Forecast vs commit
 
@@ -123,7 +126,6 @@ WITH commit AS (
   FROM simulation_revenue.revenue_plan_lines l
   JOIN simulation_revenue.revenue_plan_months m ON m.plan_id = l.plan_id AND m.period = l.period
   WHERE m.kind = 'commit' AND m.replaced_by IS NULL AND NOT l.is_removed
-    AND l.period >= DATE '2026-01-01' AND l.period < DATE '2027-01-01'
   GROUP BY 1
 ), forecast AS (
   SELECT date_trunc('month', date)::date AS month, SUM(realistic_amount) AS forecast
@@ -138,11 +140,13 @@ FROM commit c JOIN forecast f USING (month)
 ORDER BY c.month;
 ```
 
-Para comparar por deal (desde Q3), filtrar primero el commit vigente y excluir
-las líneas removidas, como en el SQL anterior. Agregar cada fuente por
-`deal_id` o `project_id` y mes antes de unirlas: `view_revenue` es diaria y
-un join directo multiplicaría el commit mensual. Para Q1 y Q2, agregar ambas
-fuentes por BU, tipo y mes.
+Para comparar por deal desde Q3, filtrar las líneas vigentes del commit como en
+la query y agregar ambas fuentes al mismo grano antes de unirlas: mes y
+`deal_id` para deals, mes y `project_id` para líneas de proyecto. En la vista
+diaria un deal puede traer también su proyecto: identificar el origen por
+`deal_id IS NOT NULL` para no contarlo dos veces. Unir el commit mensual al
+revenue diario duplica el commit. Usar un `FULL JOIN` para conservar altas y
+bajas. En Q1 y Q2 el detalle disponible es BU y tipo.
 
 ## Retention target (Ops)
 
@@ -231,9 +235,9 @@ tasas observadas contra estas tasas teóricas.
 ## Convenciones de presentación
 
 - Montos en miles con separador de miles, sin decimales.
-- Porcentajes: la escala en la base depende del concepto (ver la tabla de
-  escalas del `SKILL.md`: tasas 0–100, márgenes 0–1). Exponerlos siempre como
-  decimal 0–1 y formatear con al menos un decimal (31,3%).
+- Para mostrar porcentajes, dividir las tasas de conversión por 100. Los
+  márgenes y demás ratios ya vienen como fracciones: 1 equivale a 100%.
+  Formatear con al menos un decimal (31,3%).
 - Meses en el eje X ordenados cronológicamente, no alfabéticamente.
 - Stages ordenados por `stage_order`.
 - Al mostrar realista junto a sin ponderar, aclarar cuál es cuál: la diferencia

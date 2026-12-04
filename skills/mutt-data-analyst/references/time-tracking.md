@@ -44,10 +44,9 @@ assigned_standard_rate  = standard_rate / divisor / 8 * effective_working_hours 
 
 Consecuencias:
 
-- **No hay supuesto de 8 horas ni de 20 días.** Sale de `working_hours` y
-  `weekly_days` de cada persona. El 8 que aparece en `standard_rate` es el
-  divisor de una jornada estándar para prorratear la tarifa, no una jornada
-  asumida.
+- Usar la jornada de la persona y los días del mes. Si faltan las horas o valen
+  0, se usan 8. El divisor 8 de `assigned_standard_rate` convierte la tarifa de
+  una jornada estándar a una tarifa por hora.
 - **El costo cae a standard cost cuando no hay salario cargado.**
   `used_standard_cost = true` marca esas filas. Si vas a comparar costo contra
   payroll, filtralas o aclaralo.
@@ -73,10 +72,10 @@ planificados de `payroll_needs`). Usa criterio calendario, no el flag
 
 Consecuencias:
 
-- **El mes en curso se costea con el salario del mes anterior**, y
-  `used_standard_cost` no lo marca: solo es `true` cuando la persona no tiene
-  ningún salario previo. Para distinguir el arrastre, mirar
-  `has_salary_cost = false`.
+- **El mes en curso arrastra el último salario disponible, que puede ser
+  anterior al mes pasado**, y `used_standard_cost` no lo marca: solo es `true`
+  cuando la persona no tiene ningún salario previo. Para distinguir el arrastre,
+  mirar `has_salary_cost = false`.
 - **El join de departamento por nombre es frágil.** Hoy no deja horas sin
   categoría, pero si cambia el nombre de un departamento en Bamboo,
   `employee_cost_of_revenue` queda NULL y esas horas salen de las cuatro

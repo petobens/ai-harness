@@ -5,9 +5,10 @@ en la skill, en una vista o en una query. Salen de las validaciones de MBR
 Report contra los decks del MBR de agosto 2026 y del QBR Q3 2026 (septiembre).
 
 **Los meses ya cerrados pueden moverse un poco** por datos cargados después del
-freeze (bajas nuevas, reclasificaciones). Una diferencia chica no prueba por sí
-sola una regresión: revisar cambios de datos, alcance y fórmula antes de
-aceptarla. Al lado de cada número está lo que se sabe que lo mueve.
+freeze (bajas nuevas, reclasificaciones). Ante una diferencia, revisar datos,
+alcance y fórmula antes de aceptarla. Para recuperar lo presentado, consultar
+los [snapshots de la MBR](mbr.md) cuando estén disponibles. Al lado de cada
+número está lo que se sabe que lo mueve.
 
 ## People (`people.md`)
 
@@ -46,6 +47,15 @@ aceptarla. Al lado de cada número está lo que se sabe que lo mueve.
 | Gross margin PS de agosto 2026 | 32,5% (deck 28,7%) | difiere: reclasificación de BizOps / Habit posterior al freeze |
 | Bench de Mutters, agosto 2026 | 13 (deck 9) | difiere: reclasificación de roles |
 | Rev por Ops billable, agosto 2026 | 7,7K (deck 8,1K) | **no reproducido**: no usar como referencia |
+| Operating income 2025 | **1.576.880** (Finance 1.576.874) | mes a mes ±5; si da 1.337.106, volvió el doble conteo de Tech |
+| Opex 2025 | **2.581.180** | Finance post bonus adj. |
+| Operating income 2024 | **970.197** (Finance 970.141) | solo el anual: el revenue 2024 está repartido distinto por mes |
 
-Faltan referencias de revenue / forecast / commit (`revenue.md`) y de staffing
-(`staffing.md`).
+## Staffing (`staffing.md`)
+
+| Pregunta | Referencia | Nota |
+|---|---|---|
+| Costo staffeado ponderado, nov 2026 (al 2026-11-17) | **608K** | MV del P&L; cambia a diario |
+| Costo staffeado ponderado, dic 2026 / ene 2027 / feb 2027 (al 2026-11-17) | 575K / 337K / 250K | modelo de posiciones; forecast, se mueve |
+
+Faltan referencias de revenue / forecast / commit (`revenue.md`).

@@ -4,29 +4,29 @@
 
 29 columnas. Construida sobre `pipeline.revenue` con joins a
 `oas_views.projects_joined`, `oas_views.deals`, `hubspot.deals_types`,
-`hubspot.deals_stages`, `hubspot.conversion_rates` y
-`oas_views.client_revenue_mix`.
+`hubspot.deals_stages` y `hubspot.conversion_rates`.
 
 | Columna | Notas |
 |---|---|
 | `revenue_id` | solo para filas de `manual_revenue`; NULL para deals |
-| `project_id`, `deal_id` | mutuamente excluyentes |
-| `date` | día hábil |
+| `project_id`, `deal_id` | un deal vinculado a un proyecto tiene ambos IDs |
+| `date` | día hábil para deals; mes para el histórico manual de 2022–2023 |
 | `amount` | monto sin ponderar |
 | `type`, `stage`, `type_id`, `stage_id` | resueltos contra catálogos |
-| `client`, `account`, `project`, `deal`, `logo_url` | COALESCE proyecto/deal |
-| `is_project`, `is_hubspot`, `related_id`, `related` | origen unificado |
+| `client`, `account`, `logo_url` | COALESCE proyecto/deal |
+| `project`, `deal` | nombres de cada entidad por separado |
+| `is_project`, `is_hubspot`, `related_id`, `related` | los flags indican presencia del ID; los campos unificados priorizan el proyecto |
 | `pessimistic_rate`, `realistic_rate`, `optimistic_rate` | enteros 0–100 |
 | `pessimistic_amount`, `realistic_amount`, `optimistic_amount` | monto × tasa / 100 |
 | `headcount`, `realistic_headcount` | headcount nominal y ponderado |
 | `realistic_amount_old`, `realistic_rate_old` | cálculo previo, sin umbral 60 |
-| `mix_id` | mix de revenue del cliente para el año |
+| `mix_id` | siempre NULL en la definición vigente |
 
 ## `pipeline.revenue` (vista)
 
-`manual_revenue` UNION ALL `deals_revenue`. Grano diario. Columnas:
-`revenue_id`, `deal_id`, `project_id`, `date`, `amount`, `type_id`, `stage_id`,
-`headcount`, `kickoff`.
+`manual_revenue` UNION ALL `deals_revenue`. Deals por día hábil y filas manuales
+con la fecha de revenue indicada. Columnas: `revenue_id`, `deal_id`,
+`project_id`, `date`, `amount`, `type_id`, `stage_id`, `headcount`, `kickoff`.
 
 Las filas manuales llegan con `kickoff = true` y `headcount` NULL.
 
@@ -38,8 +38,8 @@ cada mes del deal calcula días hábiles trabajados sobre días hábiles del mes
 reparte el total y luego divide por día hábil.
 
 Filtros embebidos: `stage_id IS NOT NULL`, `stage_id <> 7`, `line_item_revenue`
-false o NULL, y `date >= 2024-01-01`. Después une `line_items_revenue` con los
-mismos cortes.
+false o NULL, y `date >= 2024-01-01`. Después une los deals de
+`line_items_revenue` con los mismos cortes de fecha y stage.
 
 ## `pipeline.line_items_revenue` (vista)
 
@@ -125,8 +125,8 @@ Las tablas `pipeline.revenue_simulations`, `revenue_simulation_lines`,
 `revenue_scenario_monthly` y `revenue_scenario_sources` son vistas;
 `revenue_scenarios` y `revenue_scenario_comments` son tablas. Funciones del
 schema: `revenue_scenario_create`, `_mutate`, `_allocate`, `_allocate_pipeline`,
-`_comment`, `_config`, `_guard`, `_note`, `_recalculate`, `_recalculate_v2`.
-Escribir siempre a través de ellas, nunca directo a las tablas.
+`_comment`, `_config`, `_guard`, `_note`, `_recalculate`, `_recalculate_v2`. La
+app usa estas funciones para escribir.
 
 ## Otras vistas
 

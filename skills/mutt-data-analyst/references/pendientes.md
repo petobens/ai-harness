@@ -8,9 +8,10 @@ Estas quedan pendientes solo por tiempo. La forma de resolverlas es
 - Definiciones completas de las vistas de compensaciones: qué componentes
   integran `total_compensation_cost`.
 
+
 **Resueltos 2026-11-04:** `delivery_cost_by_employee_monthly_mv` y los shares de
 prorrateo (ver `control-center-pnl.md`), `view_headcount_plan` y
-`parameters_info` (ver `dominios-sin-verificar.md`).
+`parameters_info` (ver `compensations.md`).
 
 **Resueltos 2026-10-06:** `_weighted` de `deals_assignments_metrics` (ver
 `staffing.md`), `company_delivery_utilization_employee_monthly_mv` (no
@@ -34,12 +35,24 @@ Decisiones de negocio o conocimiento que no está en la base.
 - **El factor 2,5 de `target_revenue`** está hardcodeado en
   `view_project_metrics_monthly`. ¿De dónde sale y cada cuánto se revisa?
 
+### HubSpot (2026-12-02)
+
+- **Weekly Touchpoints:** ¿cuenta Agustin Garcia? La regla automática lo suma;
+  los dashboards de Maru no lo tenían. Si no, `include = false` en
+  `scorecard.touchpoint_owners`.
+- **Tokens:** rotar la service key `post` (estuvo escrita en los headers del
+  workflow ARS) y recortarle los scopes a `deals.write` + `line_items.write`;
+  dar de baja el token de la private app `appsmith` cuando se confirme que
+  `hubspot-read` alcanza.
+
 ### Vigencia
+
 
 - ¿Sigue vigente la equivalencia FEMSA/KOF y el recorte a Portfolio 1–5 en la
   pantalla de alineación?
 - ¿Qué versión del Power BI y de las apps es la de referencia cuando dos
   fórmulas difieren?
+
 - **Lever:** las reglas de `lever.md` están acordadas con Talent, no validadas
   por Augusto. ¿Pasan a ser las oficiales para el MBR (Hiring engine) y el
   Scorecard?
@@ -101,24 +114,44 @@ pregunta, hay que escribirlo a mano.
   dominios.
 - Golden questions: hay un primer set en `golden-questions.md` (People, Lever y
   P&L contra los decks de agosto y septiembre 2026). Faltan revenue / forecast /
-  commit y staffing.
+  commit; staffing tiene un primer set (2026-11-17).
 - Time to hire / time to fill y women hire rate del People Monthly Report no
   están en la base (ver `lever.md`).
 - Los conteos de filas están fechados pero se vencen. Al actualizar la skill,
   reconsultarlos o borrarlos.
-- **Modelo nuevo de posiciones (schema `staffing`)**, en construcción. Cuando
-  reemplace a `oas.deals_assignments`, reescribir `staffing.md`,
-  `deals_assignments_metrics` y `scorecard.mv_staffing_weekly`.
-- **Rediseño del modelo de compensaciones** (en curso, nov 2026): la idea es un
-  SSOT de salarios pagados que cargue Finance y que el forecast se alinee con
-  eso. Cuando se implemente, revisar `finance.view_salary_cost`,
-  `paid_and_payroll_salaries`, el cierre de mes (`view_parameters`) y
-  `time-tracking.md` § insumos de `mv_master`.
+- **Modelo de posiciones (schema `staffing`)**: ya alimenta las métricas desde
+  2026-11-17 (ver `staffing.md` § Cadena vigente). Abierto:
+  - Asignaciones que siguen solo en `oas.deals_assignments` y no pasaron al
+    nuevo (Fattori, Pawlow, Merida, entre otras). ¿Se migran o se dan de baja?
+  - Doble fuente: el viejo sigue cargando el nuevo con la migración repetible,
+    pero ya hay ediciones hechas directo en Positions Center. ¿Cuál manda hasta
+    el corte y cuándo se apaga la migración y el workflow sobre el viejo?
+  - `end_override` = fin del deal − 1 día en muchas posiciones: si el deal se
+    extiende, la asignación no. ¿Se pasa a NULL ("sigue al deal")?
+  - Cuando se apague el viejo, sacar `oas.deals_assignments` de `workflows.md` y
+    de la vista de backup semanal.
+- **Modelo de compensaciones:** el SSOT de salarios pagados ya está en uso (RDD
+  202608–202610; contractors y subcontractors con la regla de ago-2026, carga
+  con la skill `mutt-payroll-load`). Abierto: alinear el forecast con los
+  pagados, verificar contra la base las fórmulas de `paid_and_payroll_salaries`
+  y `payroll_metrics`, y qué componentes integran `total_compensation_cost`.
 - **Budget 2027** (`revenue_budget`): en armado. Cuando las partes estén
   `locked`, decidir si pasa a ser el target de 2027 (reemplazando a
   `pipeline.retention_target` para Ops) y documentarlo.
 - `view_headcount_plan` tiene 2026 fijo: en 2027 no va a generar meses (ni el
   cálculo de Operations) hasta que se actualice.
+- **Voice of Mutters** (2026-11-24): reglas de anonimato fijadas en la skill
+  (sin cruces, un corte por vez, mínimo 5, solo avance con el ciclo abierto).
+  Falta revisar el SQL de la pantalla que muestre resultados para confirmar la
+  fórmula del eNPS de VoM. Recomendado reforzarlo en la base: que los roles de
+  lectura (`claude_ro`, apps) no tengan SELECT sobre `vom_participations` ni
+  sobre las tablas de respuesta crudas, y lean de una vista agregada con el
+  umbral aplicado.
+- **`bamboo.certifications`** está vacía: ¿quién la carga y cuándo?
+- **`staffing.clickup_sync`**: el último proceso es del 2026-10-21. ¿Se apagó el
+  sync o está fallando?
+- **Objetos sin documentar** (lista en `dominios-sin-verificar.md` § Objetos sin
+  documentar): clasificarlos como vigentes o fuera de alcance.
 - Falta un mapa de qué objetos lee y escribe cada app de Appsmith. Los repos ya
   están clonados (`appsmith-*`): se puede armar leyendo los `.txt` de las
   queries.

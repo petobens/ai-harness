@@ -33,16 +33,19 @@ oportunidad borrada en Lever sigue en la base. Talent Center excluye por id la
 
 ## Fechas y formularios
 
-- **Timestamps de Lever en hora Argentina (UTC−3)**:
-  `(archived_at - interval '3 hours')::date`, o
-  `date '1970-01-01' + floor((extract(epoch FROM ts) - 10800) / 86400)::int`.
+- **Fecha de archivo en Argentina (UTC−3):** `archived_at` es `timestamptz`.
+  Calcular el día a partir del epoch para que el resultado sea independiente de
+  la zona horaria de la sesión:
+  `date '1970-01-01' + floor((extract(epoch FROM archived_at) - 10800) / 86400)::int`.
 - Las fechas de formularios (`Hired Date`, `Start Date`, `Openning Date`, así
   escrito) vienen en **milisegundos epoch como texto** y son fecha pura, sin
   corrimiento horario:
   `date '1970-01-01' + (field_value_raw::bigint / 86400000)::int`.
-- De cada formulario se toma **el último por oportunidad**
-  (`DISTINCT ON (opportunity_id)` con
-  `ORDER BY opportunity_id, created_at DESC, form_id DESC`).
+- Para cada `form_name`, elegir **el último formulario por oportunidad**.
+  `forms_fields` tiene una fila por campo: seleccionar primero el `form_id`
+  con `DISTINCT ON (opportunity_id)` y
+  `ORDER BY opportunity_id, created_at DESC, form_id DESC`. Leer después todos
+  los campos de ese formulario por `form_id`.
 - Gender, University, Origin y Country se toman de Hired Metrics y, si faltan,
   del último Metrics Report. En Metrics Report, Country se llama `Location`.
 - **Step** normalizado a IC1–IC5 / M1–M3 / S1–S2. Nombres viejos: JR → IC1, Semi

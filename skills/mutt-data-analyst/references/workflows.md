@@ -2,7 +2,8 @@
 
 ## Catálogo y corridas de workflows [VERIFICADO 2026-10-30]
 
-Todas las cargas y alertas son workflows de Appsmith. No hay `pg_cron`.
+El catálogo registra las cargas y alertas que corren en Appsmith. No hay
+`pg_cron`.
 
 - **`oas.workflows_catalog`**: `workflow_id`, `workflow_name`, `workspace`,
   `description`, `writes_to` (array de tablas), `slack_channel`,
@@ -32,11 +33,9 @@ ORDER BY 1;
 
 | Workflow | Escribe en | Cuándo |
 |---|---|---|
-| API: Hubspot Deals | `hubspot.deals`, `oas.deals_assignments` | Cada 15 min, 7 a 21 h |
-| API: Hubspot Companies | `deals_companies`, `deals`, `oas.countries`, `country_aliases` | 8, 12 y 16 h |
-| API: Hubspot Line Items | `hubspot.line_items` | 2, 6 y 8 h |
-| API: Hubspot Deals Stages | `hubspot.deal_stages_record` | 12 h, lunes a sábado |
-| API: Hubspot Deals Owners | `hubspot.deals_owners` | 7 h, lunes a sábado |
+| API: Hubspot Revenue | `hubspot.deals`, `deals_companies`, `line_items`, `deals.company_id`, `oas.countries`, `country_aliases`, `oas.deals_assignments` (solo borrados) | :15, :30 y :45, de 7 a 21 h. Las :15 son completas (todo + borrados); las :30 y :45, incrementales |
+| API: Hubspot Stages & Owners | `hubspot.deal_stages_record`, `deal_property_history`, `deals_owners` | 8:05, 10:05 … 20:05. La de las 8:05 revisa todos los deals; el resto, solo los modificados |
+| API: Hubspot Activities | `hubspot.activities`, `activity_associations` | Cada 2 h (incremental). Domingo 21–23 h también marca las borradas |
 | API Post: Line Item ARS Update | HubSpot (line items y deals) | 11:43 y 17:43 |
 | DB: Refresh All | Refresca las materializadas | Cada hora (minuto 8), 8 a 21 h |
 | DB: PipelineVersions | `pipeline.revenue_versions` | **Jueves 11 h** (se guarda 14:00 UTC) |
@@ -44,15 +43,55 @@ ORDER BY 1;
 | DB: Deals Backup | `hubspot.deals_backup`, `line_items_backup`, `oas.deals_assignments_backup` | Martes 9 h |
 | DB: Time Tracking Autosubmit | — | 18 h, lunes a viernes |
 | DB: Hiring Checkup | `people.hiring_checkup` | 5 h |
+| DB: Bamboo Exits Assignment Update | `staffing.assignments`, `staffing.staffing_suggestions` | Todos los días, 8 h |
+| API: ClickUp / DB: Clickup Update Cards | ClickUp (`oas.clickup_cards`) | 9 h / 8, 11, 14 y 17 h |
+| DB: Skills Forms | formularios de skills (`development`) | 3 h, lunes a viernes |
+| DB: Development Backup | `development.review_latest_backup` | Lunes 6 h |
+| Gsheets: Compensations / Parameters / Update Pipeline | Google Sheets (no la base) | Martes 9:14 / lun-mié-vie 11 h / lunes 10:12 |
+
+[VERIFICADO 2026-11-24 contra `oas.workflows_catalog`: 35 workflows.] El
+catálogo no lista ninguna carga de Bamboo ni de Lever: entran por fuera de
+Appsmith.
+
+**Workflows de HubSpot desde el 2026-12-02** [CONFIRMADO POR AUGUSTO]: "API:
+Hubspot Revenue" reemplazó a API: Hubspot Deals, Companies y Line Items; "API:
+Hubspot Stages & Owners" reemplazó a Deals Stages y Deals Owners; "API: Hubspot
+Meetings" se apagó (su tabla se borró) y "Deals Contacts" nunca corrió. Antes de
+esa fecha, en `workflow_runs` aparecen los nombres viejos.
+
+- **Incremental = por fecha de modificación, no de cierre.** Revenue trae lo
+  modificado desde `max(hs_lastmodified_at)` de deals y de line items (cada uno
+  con su marca de agua) menos 10 minutos. Antes traía solo los deals con close
+  date desde 2026.
+- **Borrados:** solo en las corridas completas. Un deal se borra cuando HubSpot
+  confirma que no existe (también de `oas.deals_assignments`); un line item,
+  cuando ya no está en HubSpot. Hay guardias que frenan si se iban a borrar más
+  de max(20, 10%).
+- **Stages & Owners depende de Revenue**: elige los deals a revisar por
+  `hubspot.deals.hs_lastmodified_at`.
+- **Activities** trae calls, emails, meetings, notes, tasks y communications
+  (emails desde el 2026-12-02). La revisión de borradas de los domingos no mira
+  emails (`CHECK_SKIP`: son ~30.000 en 90 días y no terminaría); a mano:
+  `{ "mode": "check_deleted", "days": 14, "types": ["emails"] }`. Ver
+  `tables/hubspot.md` § Actividades.
+- **Tokens de HubSpot** (2026-12-02): las queries de lectura usan el datasource
+  `HubSpot API` con la service key `hubspot-read` (20 scopes de lectura +
+  `sales-email-read`); Line Item ARS Update escribe con la service key `post`.
+  La private app `appsmith` queda hasta confirmar que no falta ningún scope.
+- Una corrida manual desde el editor de Appsmith **se corta a los ~60 s**
+  sin registrar error
+  (queda abierta en `workflow_runs` hasta que el monitor la marca TIMEOUT). Para
+  cargas históricas: ventanas chicas, una por vez, pasando la ventana como data
+  del Run (no editando `RUN`).
 
 Consecuencias:
 
 - **Una materializada puede tener hasta una hora de atraso** entre las 8 y las
   21, y toda la noche fuera de ese rango. Para un número que va a una
   presentación, usar la vista.
-- **"DB: Deals Backup" pisa semanalmente** `hubspot.deals_backup`,
-  `hubspot.line_items_backup` y `oas.deals_assignments_backup`. No son historia
-  confiable ni fuente de análisis. No extrapolar esa frecuencia a otros backups.
+- "DB: Deals Backup" sobrescribe cada semana `hubspot.deals_backup`,
+  `hubspot.line_items_backup` y `oas.deals_assignments_backup`. Usar los
+  snapshots de revenue para analizar el historial.
 
 ## Alertas que ya existen
 
@@ -60,8 +99,9 @@ Los workflows de categoría `Alert` mandan chequeos a Slack. Algunos: "Time
 Tracking Health" (forms de time tracking y sueldo vs costo asignado), "BizOps
 Data Checks", "Pipeline Alerts", "Staffing Overasigned", "Portfolio Bamboo vs
 Time Report", "People Checks", "Gross Profit Check", "Deals Revenue", "Open
-Deals Update". Si una pregunta es "¿hay algo mal en X?", estos chequeos son el
-criterio vigente de "mal". Su lógica vive en Appsmith, no en la base.
+Deals Update", "Infra Health", "Deals Message" y el mail "Deals Created Email".
+Si una pregunta es "¿hay algo mal en X?", estos chequeos son el criterio vigente
+de "mal". Su lógica vive en Appsmith, no en la base.
 
 ## Reglas que impone la base (triggers) [VERIFICADO 2026-10-30]
 

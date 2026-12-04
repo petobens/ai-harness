@@ -1,80 +1,16 @@
 # Dominios con nombres verificados y fórmulas sin verificar
 
-Material extraído del SQL de las apps y del Power BI, con verificaciones
-posteriores indicadas en cada sección. Salvo marca explícita de verificación,
-las fórmulas y reglas sirven para orientarse: confirmarlas contra la definición
-de las vistas antes de usarlas en una presentación. Las fechas de evidencia
-corresponden a cada sección, no al archivo completo.
+Material extraído del SQL de las apps y del Power BI. **Todos los nombres de
+objetos de este archivo fueron chequeados contra la base y existen** (verificado
+2026-09). Las fórmulas y reglas **no** fueron verificadas contra la definición
+de las vistas: usarlas para orientarse, no para un número que va a una
+presentacion sin confirmarlas antes.
 
 ---
 
 ## Compensaciones y payroll
 
-Objetos: `compensations.paid_and_payroll_salaries` (MV, serie combinada),
-`payroll_metrics`, `payroll_all`, `payroll_needs`, `parameters`,
-`view_parameters` (vistas), y los inputs `paid_salaries_rdd`,
-`paid_salaries_contractors`, `paid_salaries_subcontractors` (tablas). RDD se
-vincula a `bamboo.employees` por `cuil`; los otros dos traen `employee_id`. La
-comparacion une por `employee_id` y `period`.
-
-- **Desvio de costo:** pagado - forecast. **Porcentual:**
-  `100 * (pagado - forecast) / ABS(forecast)`, NULL si forecast es cero. Solo
-  para periodos anteriores al mes actual.
-- **Matched:** diferencia absoluta <= `GREATEST(1, ABS(forecast) * 0.01)`. Usa
-  FULL OUTER JOIN, asi que distingue `Paid only`, `Forecast only`, `Variance` y
-  `Forecast`.
-- El criterio de periodo cerrado es **puramente calendario**. No prueba cierre
-  contable.
-- **Este dominio si tiene moneda propia:** `currency`, `official_usd`,
-  parametros `_ars` y `_usd`. La regla USD de revenue no aplica aca.
-- `payroll_needs` fabrica IDs con `990000 + ROW_NUMBER()` y estado `Planned`. No
-  son empleados reales.
-- No hay imputacion directa de payroll a deal o cuenta: la conexion pasa por
-  dedicaciones o asignaciones.
-
-**`compensations.view_headcount_plan` [VERIFICADO 2026-11-04]:** plan de
-headcount por mes y departamento contra el payroll.
-
-- Los departamentos que no son Operations salen tal cual de
-  `compensations.headcount_plan` (carga manual).
-- **Operations (departamento 1) se calcula**:
-  `ceil(revenue realista del mes de la BU 3 / target_revenue_per_headcount / target_utilization_percentage)`,
-  con los parámetros de `compensations.parameters` del mes. El revenue sale de
-  `view_revenue` unido a `oas.accounts` **por nombre de cuenta**.
-- `payroll_headcount` = empleados distintos en `compensations.payroll` del mes y
-  departamento; `headcount_diff` = plan − payroll.
-- **Solo genera 2026** (el rango de meses está fijo en la vista).
-- Los parámetros de 2026 son revenue por HC 8.500 y utilización 0,8 en
-  enero–marzo y 0,9 desde abril. Son supuestos de este plan, no targets de la
-  compañía.
-
-**`compensations.parameters_info` [VERIFICADO 2026-11-04]:** no es una vista
-sino el diccionario de los parámetros mensuales de `compensations.parameters`
-(`parameter`, `description`): fee de contractors, ganancias y su umbral, ajuste
-por inflación, dólar oficial, beneficios RDD (gym, PeYa, prepaga, internet),
-aportes y contribuciones, y bono variable. No describe los dos parámetros del
-plan de headcount.
-
-**Otros objetos que usa Compensation Center [VERIFICADO 2026-09-28]:**
-existencia verificada; fórmulas pendientes salvo las documentadas arriba o en
-[time-tracking.md](time-tracking.md). `compensations.headcount_plan` /
-`view_headcount_plan` (plan de headcount, con upsert y delete desde Parameters),
-`salary_band`, `payroll_restriction`, `contractor_special_fees`,
-`employee_extra_compensations`, `working_hour_adjustments`, `parameters_info`, y
-`finance.view_salary_cost` (vista con `employee_id`, `month`, `salary_cost`:
-salario mensual por empleado, usado en Dedication Control; definición verificada
-en `time-tracking.md`). Filas aproximadas: `headcount_plan` 72, `salary_band`
-26, `contractor_special_fees` 2, `payroll_restriction` 1,
-`employee_extra_compensations` 0.
-
-**Dedication Control** compara `finance.view_salary_cost` contra el costo
-imputado, uniendo dos fuentes de dedicaciones: `time_tracking.view_master_final`
-(`'Current'`) y **`time_tracking_old.view_master_final` (`'Legacy'`)**. Solo
-meses cerrados (anteriores al mes actual) y separando `used_standard_cost`.
-[VERIFICADO 2026-09-28] `time_tracking_old` cubre **2022-01-03 a 2024-12-31**
-(112.648 filas) y `time_tracking` arranca el **2025-01-01**. Para historia
-anterior a 2025, la fuente es `time_tracking_old` (`view_master_final`,
-`mv_master`, `dedications_daily`).
+Movido a `references/compensations.md` (2026-11-17).
 
 ## Time tracking: iniciativas internas
 
@@ -163,15 +99,8 @@ Lectura central `bamboo.employees_joined`; historiales en
 
 - `hires_terminations` y `employees_per_day` eran tablas calculadas DAX del
   Power BI, no objetos de PostgreSQL.
-- **Voice of Mutters** [VERIFICADO 2026-10-30]: encuesta de clima en
-  `people.vom_*`, con ciclos trimestrales (`vom_survey_cycles`), dimensiones y
-  preguntas bilingües (una marcada `is_enps`). **Separa por diseño quién
-  participó (`vom_participations`, con `employee_id`) de qué respondió
-  (`vom_responses` + `vom_answers`, sin `employee_id`)**; las respuestas solo
-  traen departamento, área, cliente, step y antigüedad. No cruzar esas dos
-  tablas ni intentar identificar a nadie con cortes demográficos chicos. Al
-  2026-10-30 hay un solo ciclo, en borrador y sin respuestas. Las tablas
-  `people.pulse_survey*` son del modelo anterior.
+- **Voice of Mutters** se movió a `references/people.md` § Voice of Mutters
+  (2026-11-24).
 - Los checkups distinguen 3m y 6m con campos distintos en cada uno.
 
 **Objetos que usa People Center [SQL APP, 2026-09-28]:**
@@ -249,3 +178,28 @@ sobre facturas. Un promedio de porcentajes reportados no equivale al porcentaje
 recalculado sobre importes. No hay una fuente vigente de caja, facturas o
 cobranzas para reconciliarlos. `sas` (`view_facturas_final`, `view_cobros`) y
 `vuriltek.cashflow` son del billing viejo, que ya está muerto: no usarlos.
+
+## Objetos sin documentar [VERIFICADO 2026-11-24: existen; contenido y uso sin revisar]
+
+No usarlos para un número sin leer antes su definición (`pg_get_viewdef`) y
+confirmar quién los usa.
+
+- **Time tracking (BizOps):** `time_tracking.bizops_dashboard_metrics`,
+  `bizops_people_queue`, `bizops_forms_history`, `bizops_form_dedications`,
+  `request_project`, `view_dedications_rejected`, `view_master_final_history`,
+  `cost_project_monthly_mv`.
+- **Muttito:** `muttito.people_semaphore` (y sus copias `_dev` y `_muttito`),
+  `view_mutters`, `view_projects_info`, `employee_report`,
+  `pending_forms_inactive`, `weekly_time_tracking`.
+- **oas / oas_views:** `oas.standard_rates`, `phases`, `continents`,
+  `country_reference`, `historic_leads`, `project_peers`,
+  `project_peers_no_supervisor`, `assignments_old` (modelo viejo);
+  `oas_views.deals_assignments_combined`, `deals_assignments_headcount`,
+  `deals_assignments_dedications`, `deals_finance`, `account_access`,
+  `skill_survey`. `oas.account_mrr_buckets`, `account_growth_buckets` y
+  `oas_views.view_accounts_tier` son del tiering de cuentas: fuera de la skill
+  por decisión de Augusto (ver `pendientes.md`).
+- **Otros:** `hubspot.view_deals_owners`, `pipeline.view_budget`,
+  `pipeline.view_revenue_versions`,
+  `simulation_revenue.revenue_scenario_events`,
+  `finance.expenses_to_prorate_monthly`.

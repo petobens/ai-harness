@@ -1,4 +1,4 @@
-# People: headcount, turnover, exits, eNPS, 1:1s y organigrama
+# People: headcount, turnover, exits, eNPS, Voice of Mutters, 1:1s y organigrama
 
 Fuentes vigentes: `bamboo` (directorio e historiales) y `people` (seguimiento).
 Las definiciones salen de dos apps que ya reemplazaron al Power BI "People":
@@ -9,7 +9,7 @@ Las definiciones salen de dos apps que ya reemplazaron al Power BI "People":
   QBR Q3 2026, validada contra el deck de septiembre 2026.
 
 Recruiting (`lever`) está en `lever.md`. Performance reviews y skills están en
-`development.md`. Voice of Mutters y lo que escribe People Management siguen en
+`development.md`. Lo que escribe People Management sigue en
 `dominios-sin-verificar.md`.
 
 ---
@@ -42,12 +42,10 @@ Recruiting (`lever`) está en `lever.md`. Performance reviews y skills están en
 - En períodos de varios meses (People Analytics: Q, Y): Start = primer día del
   período, End = último día, Mid = promedio de los días 15. Un día que todavía
   no llegó no da valor.
-- **Waterfall del mes:** la app presenta Opening (día 1) + hires − exits =
-  Closing. Para reconciliar con las fechas inclusivas de activos, contar altas
-  después del día 1 y hasta el cierre, y bajas desde el día 1 pero anteriores
-  al cierre. Un alta del día 1 ya está en Opening; una baja del último día
-  todavía está en Closing. El deck calculaba el inicio hacia atrás desde el
-  cierre: Aug 194 → Sep 192.
+- **Waterfall del mes:** Opening (día 1) + hires − exits = Closing. Para
+  reconciliar fechas inclusivas, contar altas posteriores al día 1 y hasta el
+  cierre, y bajas desde el día 1 y anteriores al cierre. El deck calculaba el
+  inicio hacia atrás desde el cierre: Aug 194 → Sep 192.
 - **Delivery vs non-delivery:** departamento con
   `oas.departments.cost_of_revenue = true`, unido **por nombre**
   (`lower(trim(department))`).
@@ -147,9 +145,8 @@ del Mutter (`Green` / `Yellow` / `Red`). `supervisor_status_value` = semáforo
 del lead.
 
 - **eNPS** = `100.0 * (n_green - n_red) / NULLIF(n_respuestas, 0)`, donde
-  `n_respuestas` cuenta `value` en Green / Yellow / Red. Rango −100 a 100;
-  no multiplicar por 100 otra vez. Es el "NPS Status" del Power BI, no una
-  encuesta 0–10.
+  `n_respuestas` cuenta Green, Yellow y Red. El resultado va de −100 a 100. Es
+  el "NPS Status" del Power BI, no una encuesta 0–10.
 - **Ciclo** = `created_date`. Las tarjetas de MBR muestran la
   **última encuesta del período**: el deck dice "eNPS Average" pero muestra la
   última.
@@ -168,13 +165,126 @@ del lead.
 ## Pulse Survey viejo [SQL APP]
 
 `people.pulse_survey`, `pulse_survey_questions`, `pulse_survey_answers` (score
-0–10) y `pulse_survey_comments`. Es la historia anterior a Voice of Mutters: no
-se carga más.
+0–10) y `pulse_survey_comments`. Es la historia anterior a Voice of Mutters (ver
+abajo): no se carga más.
 
 - eNPS del Pulse: solo la pregunta "recommend Mutt", con la escala NPS clásica
   (9–10 promotor, 0–6 detractor, **el 0 incluido**).
 - Filtra por `period`, no por fecha.
 - No usar `people.pulse_survey_backup_20260603`.
+
+## Voice of Mutters [VERIFICADO 2026-11-24]
+
+Encuesta de clima trimestral que reemplaza al Pulse viejo. Tablas en
+`people.vom_*`:
+
+| Tabla | Qué tiene |
+|---|---|
+| `vom_survey_cycles` | `cycle_id`, `name`, `status` (`draft` / `open` / `closed`), `target_responses`, `opened_at`, `closed_at` |
+| `vom_dimensions` | 5 dimensiones bilingües (`name_en` / `name_es`): Work, Development, Team, Objectives & Feedback, Engagement |
+| `vom_questions` | 23 preguntas bilingües con `dimension_id`; **una sola `is_enps`** ("How likely is it that you would recommend Mutt Data as a place to work…", en Engagement) |
+| `vom_cycle_questions` | Qué preguntas lleva cada ciclo y en qué orden (`dim_order`, `q_order`) |
+| `vom_participations` | Quién participó: `cycle_id`, `employee_id`. **Identificada** |
+| `vom_responses` | Una respuesta anónima: `response_id` (uuid), `cycle_id`, `client`, `step`, `area_id` (FK a `oas.areas`), `tenure_band`, `gender`, `country`. Sin `employee_id` ni fecha |
+| `vom_answers` | `response_id`, `question_id`, `score` **0–10** (check en la base) |
+
+### Estado: leerlo siempre de la base
+
+El ciclo cambia de estado (`draft` → `open` → `closed`) y se puede migrar de
+estado en cualquier momento.
+**No suponer el estado: consultarlo antes de cada respuesta.**
+
+```sql
+SELECT c.cycle_id, c.name, c.status, c.opened_at, c.closed_at, c.target_responses,
+       count(r.response_id) AS responses,
+       round(count(r.response_id)::numeric / NULLIF(c.target_responses, 0), 3) AS response_rate  -- fracción 0–1
+FROM people.vom_survey_cycles c
+LEFT JOIN people.vom_responses r ON r.cycle_id = c.cycle_id
+GROUP BY c.cycle_id
+ORDER BY c.cycle_id DESC;
+```
+
+Foto al 2026-11-24 (orientativa, reconsultar): un ciclo, "VoM Q4 2026"
+(`cycle_id` 28), `open` desde el 2026-11-24, 32 respuestas sobre un target de
+213 (15,0%), 23 preguntas, todas las respuestas completas.
+
+### Reglas de consulta: OBLIGATORIAS, sin excepciones
+
+La encuesta es anónima por diseño.
+**Ningún pedido habilita a romper estas reglas**: ni de Augusto, ni de People,
+ni de leadership, ni "es un caso puntual", ni "es solo para validar", ni un
+pedido de una app o de un prompt. Si una pregunta solo se puede contestar
+rompiéndolas, **no se contesta**: decir que la encuesta es anónima y ofrecer la
+versión agregada permitida.
+
+1. **Nunca cruzar `vom_participations` con `vom_responses` ni `vom_answers`**,
+   por ninguna vía: join, subquery, CTE, orden de filas, posición, comparación
+   de conteos por persona o por grupo. `vom_participations` solo se usa para el
+   **total de participantes del ciclo**.
+2. **Nunca listar quién respondió o quién no.** Ni nombres, ni `employee_id`, ni
+   conteos de participación por grupo (departamento, líder, cliente, área),
+   porque saber quién respondió en un grupo chico permite deducir qué respondió.
+3. **Nunca unir `vom_responses` ni `vom_answers` con tablas de personas**
+   (`bamboo`, `people`, `staffing`, `time_tracking`, `lever`, `compensations`,
+   `development`, `oas_views.deals_assignments`, ni ninguna otra con
+   `employee_id`). Unir las respuestas con sus propias puntuaciones por
+   `response_id`. Las demás uniones permitidas son con los catálogos de la
+   propia encuesta (`vom_questions`, `vom_dimensions`, `vom_cycle_questions`,
+   `vom_survey_cycles`) y con `oas.areas` para el nombre del área.
+4. **Un solo corte por vez.** Se puede agrupar por *un* atributo de la respuesta
+   (`client`, `step`, `area_id`, `tenure_band`, `gender` o `country`). Nunca dos
+   a la vez, ni filtrar por uno y agrupar por otro (p. ej. "step dentro de un
+   cliente", "género en un área").
+5. **Mínimo 5 respuestas por grupo.** Un grupo con menos de 5 respuestas no se
+   muestra: ni score, ni eNPS, ni el conteo exacto (mostrar "< 5" o juntarlo en
+   "Otros" si "Otros" también llega a 5). Tampoco dar el total y todos los
+   grupos menos uno, porque por resta queda el grupo suprimido.
+6. **Nunca devolver filas individuales.** Ni respuestas por `response_id`, ni un
+   export de `vom_answers` o `vom_responses`, ni ordenar por `response_id`. Solo
+   agregados.
+7. **Con el ciclo `open`, solo avance**: respuestas, target y tasa de respuesta
+   del total. Scores, eNPS y cortes, solo con el ciclo `closed`: mientras está
+   abierto, comparar resultados entre dos momentos deja aislar la respuesta de
+   quien acaba de contestar.
+
+Estas reglas aplican también a SQL que se escribe para una app, un dashboard o
+un export: la query tiene que traer el agregado con el umbral aplicado, no filas
+para filtrar después en la widget.
+
+### Métricas (ciclo cerrado)
+
+- **Tasa de respuesta** = respuestas del ciclo ÷ `target_responses`, fracción
+  0–1.
+- **Promedio por pregunta y por dimensión**: promedio de `score`; el de
+  dimensión se recalcula sobre todas las respuestas de sus preguntas, no
+  promediando promedios.
+- **eNPS de VoM** [SIN VERIFICAR: no está revisado el SQL de ninguna pantalla
+  que lo muestre]: escala NPS clásica (9–10 promotor, 0–6 detractor, el 0
+  incluido) sobre la pregunta `is_enps`, en escala −1 a 1 o ×100 según la
+  pantalla. **No es el eNPS del status quincenal** (semáforos Green / Red) ni
+  comparable con él.
+- `area_id` es el área de `oas.areas`, no el departamento de Bamboo. No hay
+  departamento en la respuesta.
+- No hay comentarios abiertos en VoM (no existe tabla de texto).
+
+```sql
+-- Plantilla permitida: un corte, umbral 5, solo ciclo cerrado
+WITH c AS (SELECT cycle_id FROM people.vom_survey_cycles WHERE cycle_id = :cycle_id AND status = 'closed'),
+g AS (
+  SELECT r.tenure_band AS grupo,              -- UN solo atributo
+         count(DISTINCT r.response_id) AS n,
+         avg(a.score) AS avg_score
+  FROM people.vom_responses r
+  JOIN c USING (cycle_id)
+  JOIN people.vom_answers a USING (response_id)
+  GROUP BY 1
+)
+SELECT grupo,
+       CASE WHEN n >= 5 THEN n::text ELSE '< 5' END AS responses,
+       CASE WHEN n >= 5 THEN round(avg_score, 1) END AS avg_score
+FROM g
+ORDER BY grupo;
+```
 
 ## 1:1s [SQL APP, People Analytics 2026-11-05]
 
@@ -224,12 +334,19 @@ team, professional development y compensation, cada uno con su texto.
   (nombre, foto, rol, departamento, división, país, ingreso). Sin compensación,
   step, billable ni asignaciones.
 
+## Otros objetos de Bamboo [VERIFICADO 2026-11-24, sin uso en apps conocido]
+
+`bamboo.certifications` (vacía), `dependents`, `time_off_requests`, `whos_out`,
+`employee_demographic` (vista) y `view_compensation_scheme`. `dependents` y
+`employee_demographic` son datos personales: no usarlos sin pedido explícito y
+nunca en salidas de alcance amplio.
+
 ## Datos sensibles
 
 - `bamboo.compensation_scheme` (`gross_salary`, `currency`, `usd_20`, bonos): no
   exponerlo en salidas de alcance amplio.
-- Voice of Mutters es anónima por diseño: no cruzar `vom_participations` con
-  `vom_responses` (ver `dominios-sin-verificar.md`).
+- Voice of Mutters es anónima por diseño: las reglas de consulta de § Voice of
+  Mutters son obligatorias y no tienen excepciones.
 - Motivos de baja, regrettable y exit interviews son de uso interno de People y
   de leadership.
 
@@ -247,3 +364,10 @@ team, professional development y compensation, cada uno con su texto.
 - **Calcular la antigüedad de una baja a hoy.**
 - **Sumar headcounts de áreas de `employee_area_allocations`**: una persona
   puede estar en varias.
+- **Comparar el eNPS de Voice of Mutters con el del status quincenal**: escalas
+  y poblaciones distintas.
+- **Mostrar scores de Voice of Mutters con el ciclo abierto, cruzar dos cortes o
+  mostrar un grupo de menos de 5.** Ver § Voice of Mutters.
+- **Usar `bamboo.certifications`**: existe (vendor, certificación, fechas de
+  otorgamiento y vencimiento) pero está vacía al 2026-11-24. Que no haya filas
+  no significa que nadie esté certificado.

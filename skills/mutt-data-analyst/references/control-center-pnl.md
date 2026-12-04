@@ -43,12 +43,17 @@ Puntos que importan:
   `delivery_gross_profit` no es `gross_profit`.
 - **`staffed_delivery_cost_forecast` entra en el costo de delivery**, junto con
   el costo reportado. No es una alternativa al reportado, se suman.
-- **El staffed forecast toma desde el mes en curso inclusive**
-  (`period >= mes de CURRENT_DATE`). El mes actual mezcla horas reportadas con
-  staffing planificado y cambia todos los días: un número del mes en curso no es
-  reproducible de un día para otro. [VERIFICADO 2026-10-01]
-- **Todos los márgenes son fracciones 0–1**, ya divididas por revenue. No volver
-  a dividir por 100.
+- **El staffed forecast toma desde hoy inclusive, por día**
+  (`date >= CURRENT_DATE` en
+  `deals_assignments_metrics_monthly_mv.staffed_cost_weighted_forecast`). En el
+  mes en curso solo cuentan los días que faltan; los anteriores van por horas
+  reportadas. Cambia todos los días: un número del mes en curso no es
+  reproducible de un día para otro. [VERIFICADO 2026-11-17]
+- **Desde 2026-11 el staffed forecast sale del modelo de posiciones** (schema
+  `staffing`, ver `staffing.md` § Cadena vigente). Meses cerrados no cambian; el
+  forecast quedó entre 2 y 4 FTE por debajo del modelo viejo.
+- **Los márgenes ya están divididos por revenue.** Un valor de 1 equivale a
+  100%; si los costos superan el revenue, el margen es negativo.
 - **Los márgenes son NULL cuando revenue es 0**, no cero. Un promedio de
   márgenes que ignore eso miente.
 - Recalcular un margen agregado siempre sobre los totales, nunca promediando los
@@ -70,16 +75,43 @@ hr_cost = total_compensation_cost      -- compensations.paid_and_payroll_salarie
         + adjustment
 ```
 
-`adjustment` solo existe en meses cerrados (ver abajo). Vale:
+El ajuste, cuando corresponde, se calcula así:
 
 ```text
-finance_salaries
-  - (total_compensation_cost + capitalization + bonus_reversal + cost_transfer)
+adjustment = finance_salaries
+           - (total_compensation_cost + capitalization + bonus_reversal + cost_transfer)
 ```
 
-Así que
-**en un mes cerrado el hr_cost termina siendo lo pagado según `finance.finance_salaries`**,
-y en un mes abierto es el accrual de compensaciones.
+**Regla del adjustment [CONFIRMADO POR AUGUSTO y VERIFICADO 2026-11-25]:** en un
+mes cerrado, **Finance define el total de HR y su reparto por departamento; el
+payroll solo dice quién es cada persona**. La condición es por mes, no por
+departamento: si Finance cargó salarios en el mes (cualquier departamento, sin
+contar `sales commissions`), **todos** los departamentos del mes llevan
+adjustment.
+
+| Departamento en un mes cerrado | adjustment | hr_cost (sin comisiones) |
+|---|---|---|
+| Payroll y Finance | Finance − payroll | Finance |
+| Solo Finance (todo 2024; R&D 2025) | Finance | Finance |
+| Solo payroll (Tech 2025) | − payroll | 0 |
+
+- Así, si Finance pone a alguien en otro departamento que el payroll, cambia el
+  adjustment de los dos departamentos y **el total no se mueve**. El payroll de
+  esas personas sigue visible en `total_compensation_cost` y en el detalle por
+  persona (Compensation Center › P&L Allocation Cost).
+- **Hasta el 2026-11-25 la condición era por departamento** y un departamento
+  con payroll y sin filas de Finance conservaba su payroll: en 2025, las 5
+  personas de Tech (departamento 4 en el payroll; Finance las cargó como "Staff
+  Tech" bajo R&D, departamento 8) se contaban dos veces, +239.774 de opex. En
+  las cifras de 2025 congeladas antes de la corrección (incluida la MBR de
+  octubre de 2026), el opex anual quedó 239.774 por encima y el operating
+  income, 239.774 por debajo.
+- El corte por departamento sigue el de Finance (en 2025 el costo queda en R&D y
+  Tech en 0). Si alguna vez se quiere el reparto del payroll, hace falta una
+  tabla de grupos de conciliación (p. ej. "2025: Tech + R&D"); hoy no existe.
+- **Control:** en todo mes cerrado,
+  `sum(hr_cost - sales_commissions) = sum(finance_salaries)`. Query en
+  `diagnostico.md` § HR de un mes cerrado que no cierra con Finance.
 
 **2. Pool a prorratear por departamento**
 (`hr_costs_to_prorate_monthly.hr_cost_to_prorate`):
@@ -93,7 +125,7 @@ El pool CoR es el **non-delivery cost**: costo de HR de los departamentos de
 delivery que no quedó imputado a horas delivery. Definición de negocio: HR cost
 allocated = costo total de HR − delivery cost. [CONFIRMADO POR AUGUSTO]
 
-**3. Prorrateo:** [VERIFICADO 2026-11-04 en `view_project_metrics_monthly`]
+**3. Prorrateo** [VERIFICADO 2026-11-04 en `view_project_metrics_monthly`]**:**
 
 - **CoR:** `cor_revenue_share` = revenue de la fila / revenue del mes de su
   departamento CoR (`cor_department_id`, que sigue a la BU). Si ese departamento
@@ -120,24 +152,25 @@ de Operations. Hoy no genera pools negativos, pero explica por qué el
 non-delivery cost de un departamento puede no coincidir con un cálculo por
 persona.
 
-## Mes cerrado [CONFIRMADO POR AUGUSTO 2026-10-01]
+## Mes cerrado [CONFIRMADO POR AUGUSTO 2026-10-01; regla VERIFICADA 2026-11-17]
 
 **Un mes está cerrado cuando tiene `forecast = false` en
-`compensations.view_parameters`.** Es el mismo interruptor que activa el
-`adjustment` con los salarios pagados. Augusto lo marca al cargar los salarios
-pagados.
+`compensations.view_parameters`.**
+Desde enero de 2026, la primera fila de RDD del período cierra el mes. Los
+períodos anteriores figuran cerrados por definición. Ver
+[la regla de cierre](compensations.md).
 
-- La vista exige además filas en `finance.finance_salaries`, pero
-  **esa tabla ya tiene montos para los meses futuros** [VERIFICADO 2026-10-01],
-  así que en la práctica decide solo `forecast`.
-- Al 2026-10-06: enero–septiembre cerrados; octubre en adelante con
-  `forecast = true`. Consultar siempre la tabla antes de asumir.
+- Para aplicar el ajuste, la vista exige además una fila del período en
+  `finance.finance_salaries` cuyo tipo sea distinto de `sales commissions`,
+  de cualquier departamento.
+- Al 2026-11-11: RDD cargado hasta 202610, así que enero–octubre cerrados.
+  Consultar siempre la vista antes de asumir.
 - **No usar el criterio calendario** ("todo mes anterior al actual") para P&L ni
   gross profit: un mes pasado puede seguir abierto hasta que se cargan los
   salarios pagados.
 - Algunas pantallas de compensaciones usan criterio calendario (ver
-  `dominios-sin-verificar.md`). Es la regla de esa pantalla, no la definición de
-  cierre.
+  [Compensaciones](compensations.md)). Es la regla de esa pantalla, no la
+  definición de cierre.
 
 ## País y región (P&L by Geo)
 
@@ -173,7 +206,9 @@ una captura anterior a ese cambio puede mostrar esa diferencia.
   márgenes de oct–dic. Para un P&L by Geo, usar meses cerrados.
 - `delivery_expenses` vale 0 en todo 2026 [VERIFICADO 2026-10-06].
 
-## P&L por departamento (Company P&L) [SQL APP P&L Center + VERIFICADO 2026-11-06]
+## P&L por departamento (Company P&L)
+
+[SQL APP P&L Center + VERIFICADO 2026-11-06]
 
 El Company PnL del Power BI (tabla `PNL Rows`) se arma por departamento, no por
 proyecto. Está en P&L Center › P&L › By department (solo admins), desde enero
@@ -196,19 +231,39 @@ proyecto. Está en P&L Center › P&L › By department (solo admins), desde ene
   - CoR HR =
     `delivery_cost + staffed_delivery_cost_forecast + cor_hr_cost_allocated`.
   - CoR expenses = delivery expenses + CoR expenses allocated.
-  - Opex HR = `overhead_cost + operating_hr_cost_allocated`; Opex expenses =
-    `operating_expenses_allocated` (columnas de la vista del P&L por proyecto).
+  - Opex HR = `overhead_cost + operating_hr_cost_allocated`. Opex expenses =
+    `operating_expenses_allocated`.
   - Si no cierra, una fuente cambió entre cargas: no es una fórmula distinta.
 - En meses forecast el `adjustment` es 0 hasta que se cargan los salarios
   pagados.
-- **2025 no coincide con el Power BI** y no se corrige, por decisión de Augusto
-  (el Company P&L mira 2026 en adelante). El Power BI asigna compensaciones por
-  el departamento del área de la persona y `hr_costs_monthly` por
-  `department_id`: 5 personas del área Tech (de R&D) quedaron en Tech, y el opex
-  2025 de la base da 239.774 más que el del Power BI.
+- **2025 coincide con el P&L de Finance** desde el 2026-11-25 (ver § P&L contra
+  Finance). Antes daba 239.774 más de opex por el doble conteo de Tech (ver § HR
+  cost allocated, regla del adjustment).
 - El detalle por empleado del costo HR (asignaciones, recuperos, adjustment)
   está en Compensation Center › P&L Allocation Cost, sobre la misma
   `finance.hr_costs_monthly`.
+
+## P&L contra Finance, 2024 y 2025 [VERIFICADO 2026-11-25]
+
+Referencias de Finance: 2024 = "2024 P&L Consolidado - PnL", pestaña "2024 P&L
+Consolidated Final"; 2025 = "(WIP) 2025 P&L PnL Consolidated", pestaña "2025
+P&L - Post bonus adj." (la base coincide con la versión post bonus, no con las
+anteriores).
+
+| Año | Revenue | CoR | Opex | Operating income | Finance OI |
+|---|---|---|---|---|---|
+| 2024 | 6.512.579 | 4.036.168 | 1.506.214 | 970.197 | 970.141 |
+| 2025 | 11.251.801 | 7.093.741 | 2.581.180 | 1.576.880 | 1.576.874 |
+
+- **2025** coincide mes a mes (±5 por redondeo) en revenue, CoR, opex y
+  operating income.
+- **2024** coincide en costos mes a mes (no hay payroll: el HR es directamente
+  `finance.finance_salaries`), pero
+  **el revenue está repartido distinto entre meses**: cierra en el año (+52) y
+  difiere hasta ±33K por mes (ene −27,4K, may −31,6K, dic −32,9K, feb +25,6K,
+  mar +24,8K, sep +21,3K). Sale de `pipeline.revenue` por proyecto.
+  **No se corrige, por decisión de Augusto (2026-11-25).** No comparar 2024
+  contra Finance mes a mes ni usar sus meses para YoY finos sin aclararlo.
 
 ## Costo delivery por empleado [VERIFICADO 2026-11-04]
 
@@ -287,11 +342,12 @@ Cruza dos flags, no uno:
 Usa `business_units[account_billable]` y
 `dedications[employee_cost_of_revenue]`, **no** el tag `employees[billable]`.
 
-## Utilización y variante billable [SQL APP]
+## Utilización: son dos medidas distintas [SQL APP]
 
 - **Utilización delivery** = horas delivery / (horas delivery + horas
   non-delivery).
 - **`kpis_utilization`** = horas delivery / todas las horas imputadas.
+
 - **Utilización delivery billable** = la utilización delivery, restringida a
   empleados con `employee_billable_tag = 'Billable'` [CONFIRMADO POR AUGUSTO
   2026-10-06]. Valores del tag: `Billable` y `Non Billable`. La usan Gross

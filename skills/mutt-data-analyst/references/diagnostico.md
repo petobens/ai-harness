@@ -71,3 +71,36 @@ cambió de un día para otro, buscar en `oas.accounts_audit_log` y
 - Deal con `line_item_revenue = true`: el revenue sale de los line items;
   revisar `hubspot.line_items_inconsistencies`.
 - Line items en ARS: usar `price * quantity`, nunca `price`.
+
+## HR de un mes cerrado que no cierra con Finance
+
+Comparar el HR sin comisiones cuando el mes está cerrado y Finance ya cargó
+al menos una fila distinta de comisiones de ventas. Hasta entonces, la vista
+conserva el costo de payroll. La consulta señala diferencias mayores a USD 1
+y departamentos con payroll cuyo importe en Finance suma cero:
+
+```sql
+SELECT h.period,
+       round(sum(h.hr_cost - h.sales_commissions)) AS base_hr,
+       round(sum(h.finance_salaries))              AS finance_hr,
+       string_agg(h.department, ', ') FILTER (
+         WHERE h.finance_salaries = 0 AND h.total_compensation_cost <> 0) AS deptos_sin_finance
+FROM finance.hr_costs_monthly h
+JOIN compensations.view_parameters vp ON vp.period = h.period AND vp.forecast = false
+WHERE EXISTS (
+  SELECT 1 FROM finance.finance_salaries f
+  WHERE f.period = h.period AND lower(trim(f.type)) <> 'sales commissions'
+)
+GROUP BY h.period
+HAVING abs(sum(h.hr_cost - h.sales_commissions) - sum(h.finance_salaries)) > 1
+    OR bool_or(h.finance_salaries = 0 AND h.total_compensation_cost <> 0)
+ORDER BY 1;
+```
+
+- **Esperado al 2026-11-25:** los 12 meses de 2025 con `Tech` en
+  `deptos_sin_finance` y `base_hr = finance_hr`. Es el caso conocido: Finance
+  cargó a esas personas bajo R&D. No es error.
+- **Un mes nuevo en la lista con totales iguales:** revisar si Finance imputó
+  salarios a otro departamento o si las partidas del departamento se compensan.
+- **Totales distintos:** revisar la carga de Finance y la definición de la
+  vista antes de atribuir la diferencia a un cambio de fórmula.

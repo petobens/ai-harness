@@ -2,14 +2,17 @@
 
 ## Deal (HubSpot)
 
-- **Tabla**: `hubspot.deals` — 1.571 filas al 2026-10-06
+- **Tabla**: `hubspot.deals` — 1.741 filas al 2026-12-02 (todos los deals de
+  HubSpot)
 - **ID**: `deal_id` (bigint, id nativo de HubSpot)
 - **Qué es**: una oportunidad comercial. Es la fuente del revenue proyectado.
 - **Columnas relevantes**: `dealname`, `amount`, `closedate`, `createdate`,
   `dealstage`, `dealtype`, `headcount`, `length_of_contract`, `kickoff_date`,
   `kick_of_yet`, `pricing_structure`, `line_item_revenue`,
   `conversion_rate_manual`, `hubspot_owner_id`, `company_id`, `account_id`,
-  `projectid`
+  `projectid`, `last_contacted_date`, `num_sales_activities`,
+  `num_times_contacted`, `next_step`, `hs_lastmodified_at` (los últimos cinco
+  desde 2026-12-02, ver `tables/hubspot.md`)
 - **Bloque de sales** (prefijo `sls_`): `sls_campaign`, `sls_deal_region`,
   `sls_lead_identified`, `sls_lead_prospected`, `sls_meeting_scheduled`,
   `sls_meeting_completed`, `sls_meeting_source`, `sls_mkt_driven`, `sls_sdr`,
@@ -41,8 +44,6 @@ se deriva de sus line items, no del `amount` del deal.
 - **Client**: empresa madre. Un client agrupa varias accounts. `view_revenue`
   expone ambos como texto (`client`, `account`) resueltos por COALESCE entre
   proyecto y deal.
-- `oas_views.client_revenue_mix` liga `client_id` + `year` a un `mix_id` (mix de
-  revenue por cliente).
 
 ### Cuenta por defecto de los deals [VERIFICADO 2026-10-30]
 
@@ -89,7 +90,7 @@ ORDER BY changed_at DESC;
 
 ## Company (firmográficos)
 
-- **Tabla**: `hubspot.deals_companies` — 996 filas
+- **Tabla**: `hubspot.deals_companies` — 1.171 filas al 2026-12-02
 - **ID**: `company_id`
 - **Columnas**: `company`, `industry`, `city`, `country`, `number_of_employees`,
   `annual_revenue`, `data_maturity_level`, `is_public`, `website`, `linkedin`,
@@ -98,9 +99,21 @@ ORDER BY changed_at DESC;
 
 ## Owner
 
-- **Tabla**: `hubspot.deals_owners` — 37 filas
+- **Tabla**: `hubspot.deals_owners` — 55 filas al 2026-12-02 (21 desactivados)
 - **Columnas**: `owner_id`, `owner_email`, `owner_full_name`, `owner_archived`
-- Filtrar `owner_archived = false` para listas de owners activos.
+- Filtrar `owner_archived = false` para listas de owners activos. Desde el
+  2026-12-02 están también los desactivados, para que deals y actividades viejas
+  tengan nombre de owner.
+
+## Activity (HubSpot, desde 2026-12-01)
+
+- **Tabla**: `hubspot.activities` (PK `object_type`, `activity_id`) +
+  `hubspot.activity_associations` (actividad → deal o company)
+- Calls, meetings, notes, tasks y communications (LinkedIn, WhatsApp, SMS).
+  Desde el 2026-12-02 también incluye emails.
+- **Joins**: `owner_id` → `deals_owners.owner_id`; deals y compañías por
+  `activity_associations` (`to_type` = `deal` / `company`, `to_id`).
+- Detalle y reglas en `tables/hubspot.md` § Actividades.
 
 ---
 
@@ -111,14 +124,15 @@ ORDER BY changed_at DESC;
 | Columna | Significado |
 |---|---|
 | `is_hubspot` | `deal_id IS NOT NULL` — la fila viene de un deal |
-| `is_project` | `project_id IS NOT NULL` — la fila viene de un proyecto |
+| `is_project` | `project_id IS NOT NULL` — la fila tiene proyecto, incluso si proviene de un deal |
 | `related_id` | `COALESCE(project_id, deal_id)` — identificador unificado |
 | `related` | `COALESCE(project, deal)` — nombre unificado |
 | `client`, `account` | resueltos por COALESCE entre proyecto y deal |
 
-Para agrupar revenue por "cosa que lo genera" sin importar el origen, usar
-`related_id` / `related`. Para cortar solo pipeline comercial, filtrar
-`is_hubspot = true`.
+Los dos flags pueden ser verdaderos en la misma fila. Para agrupar por deal,
+filtrar `is_hubspot` y usar `deal_id`. Para aislar la carga manual, filtrar
+`revenue_id IS NOT NULL`. Al agrupar por `related_id`, varios deals del mismo
+proyecto pueden quedar juntos.
 
 ---
 
@@ -151,6 +165,5 @@ tasa de conversión 100 en los tres escenarios.
 | 3 | XSell | xsellbusiness |
 | 4 | Upsell | existingbusiness |
 
-Agrupación habitual: New + XSell = revenue nuevo; Renewal + Upsell = revenue
-sobre base instalada.
-**Confirmar con Augusto si esa es la agrupación que usa el negocio.**
+En el budget 2027, Origination agrupa New + XSell y Retention agrupa Renewal +
+Upsell. Ver [Budget 2027](revenue.md).

@@ -31,14 +31,14 @@ mezclarlos sin decir cuál es cuál.
 |---|---|---|---|
 | Deal | `hubspot.deals` | `deal_id` | Oportunidad comercial en HubSpot |
 | Project | `oas_views.projects_joined` | `project_id` | Proyecto en ejecución (OAS) |
-| Account | `oas_views` / `hubspot.deals.account_id` | `account_id` | Unidad de facturación |
-| Client | derivado | `client_id` | Empresa madre; un client puede tener varias accounts |
+| Account | `oas.accounts` | `account_id` | Unidad de facturación |
+| Client | `oas.clients` | `client_id` | Empresa madre; un client puede tener varias accounts |
 | Company | `hubspot.deals_companies` | `company_id` | Firmográficos de HubSpot (industria, país, empleados) |
 
-Una fila de revenue viene **o de un deal o de un proyecto**, nunca de ambos. Los
-flags `is_hubspot` / `is_project` lo indican, y `related_id` / `related` dan el
-identificador y nombre unificados — usar esos dos para agrupar sin ramificar por
-origen.
+Una fila de un deal puede tener también `project_id`. Para separar revenue de
+deals y carga manual, usar `deal_id IS NOT NULL` y `revenue_id IS NOT NULL`,
+respectivamente. Para ver cada deal, agrupar por `deal_id`: `related_id` da
+prioridad al proyecto y puede reunir varios deals.
 
 URL de un deal en HubSpot:
 `https://app.hubspot.com/contacts/22714877/deal/{deal_id}`
@@ -50,22 +50,17 @@ Detalle completo en `references/entities.md`.
 ## Cadena de derivación
 
 ```text
-hubspot.deals ──> pipeline.deals_info ──> pipeline.deals_revenue ─┐
-hubspot.line_items ──> pipeline.line_items_revenue ───────────────┤
-pipeline.manual_revenue (carga manual por proyecto) ──────────────┤
-                                                                  │
-                                                                  v
-                                                          pipeline.revenue
-                                                                  │
-                                                                  v
-                                                        pipeline.view_revenue
-                                                                  ├─> view_revenue_mv (copia rápida)
-                                                                  └─> revenue_monthly_mv (agregado mensual)
+hubspot.deals      → pipeline.deals_info         → pipeline.deals_revenue
+hubspot.line_items → pipeline.line_items_revenue → pipeline.deals_revenue
+
+pipeline.deals_revenue + pipeline.manual_revenue → pipeline.revenue
+pipeline.revenue → pipeline.view_revenue
+pipeline.view_revenue → view_revenue_mv / revenue_monthly_mv
 ```
 
 Puntos clave de esa cadena:
 
-- **Grano diario, solo días hábiles.** El monto total del deal se reparte
+- **Deals: grano diario, solo días hábiles.** El monto total del deal se reparte
   proporcionalmente entre los días hábiles de cada mes del período. Un mes
   parcial recibe la fracción de días hábiles trabajados.
 - **Corte histórico en 2024-01-01 solo del lado deals.** No hay revenue derivado
@@ -73,17 +68,13 @@ Puntos clave de esa cadena:
   lado proyecto: 3,91M y 3,18M, con grano mensual en vez de diario. Vienen de
   `manual_revenue`.
 - **`kickoff_date` pisa a la fecha de cierre como fecha de inicio** del reparto
-  diario. Lo que importa operativamente es que el deal tenga kick off: desde el
-  mes del kick off el revenue se activa al 100%.
+  diario. La sección Tasas de conversión detalla cuándo se aplica el 100%.
 - **`manual_revenue` sigue vigente.** Se carga a mano cuando no se sabe si el
-  revenue va a venir de un deal. El grueso (344 de 370 filas, 7,09M) es la
-  historia 2022–2023 previa a HubSpot, pero se puede seguir cargando. Las filas
-  en 0 que llegan hasta fin de 2026 son de la unidad de negocio **Habit**, que
-  no tiene revenue propio y existe ahí para prorratear costos — no las trates
-  como un error de carga.
-- **Closed Lost nunca entra.** `stage_id = 7` y `stage_id IS NULL` se filtran
-  aguas arriba, así que `view_revenue` ya viene limpia. No hace falta volver a
-  filtrarlo.
+  revenue va a venir de un deal. La historia 2022–2023 previa a HubSpot suma
+  7,09M. Las filas en 0 hasta fin de 2026 permiten prorratear costos de HABIT
+  Internal (BU 6). HABIT Services (BU 5) tiene revenue propio.
+- **Los deals Closed Lost quedan fuera.** `deals_revenue` excluye deals con
+  `stage_id = 7` o `stage_id IS NULL`. No hace falta volver a filtrarlo.
 - **Los deals en stages de HubSpot no mapeados quedan afuera a propósito.** Si
   el `dealstage` no aparece en `hubspot.deals_stages` (columnas `hubspot`,
   `mixilo`, `north_america`), el deal queda con `stage_id` NULL y no genera
@@ -122,9 +113,8 @@ Cómo la arma la vista (leído de su definición):
 
 ```sql
 LEFT JOIN oas_views.deals_resolved rs ON rs.deal_id = vr.deal_id AND rs.is_hs
--- account_id: CASE WHEN rs.deal_id IS NOT NULL
---                  THEN 'HS' || rs.account_id::text
---                  ELSE <cuenta del proyecto o deal>::text END
+-- account_id:  CASE WHEN rs.deal_id IS NOT NULL THEN 'HS' || rs.account_id::text
+--              ELSE <cuenta del proyecto o deal>::text END
 -- account:     COALESCE(rs.account, <cuenta>)
 -- client:      COALESCE(rs.client, NULLIF(vr.client, ''), <cliente>)
 -- portfolio:   COALESCE(rs.portfolio, <area>)
@@ -151,8 +141,7 @@ LEFT JOIN oas_views.deals_resolved rs ON rs.deal_id = vr.deal_id AND rs.is_hs
 1. `hubspot.deals.conversion_rate_manual` si el deal la tiene cargada (override
    manual, gana siempre).
 2. 100% si el revenue es de un mes pasado o del mes en curso **y**
-   `kickoff = true`. El kick off es el disparador: una vez que ocurrió, el
-   revenue de ese mes en adelante deja de ponderarse.
+   `kickoff = true`. Los meses futuros siguen la tasa que corresponda.
 3. La tasa de `hubspot.conversion_rates` según el par (`stage_id`, `type_id`).
 4. 100% si no matchea nada.
 
@@ -219,9 +208,9 @@ presentación, usar `view_revenue`; para explorar, la MV.
 [SQL APP Revenue Center · Budget Simulation + VERIFICADO 2026-11-06]
 
 Budget anual de revenue, con modelo propio (no usa `simulation_revenue` ni
-`pipeline.budget`). Hoy existe solo **Budget 2027** (`budgets`, `budget_id` 1),
-**en armado**: las 8 partes están en `draft` y los montos cambian todos los
-días. No presentarlo como budget aprobado mientras una parte no esté `locked`.
+`pipeline.budget`). Al 2026-11-06, **Budget 2027** (`budgets`, `budget_id` 1)
+tenía sus ocho partes en `draft`. Consultar el estado de cada parte antes de
+presentar el total como aprobado.
 
 | Objeto | Qué tiene |
 |---|---|
@@ -236,7 +225,7 @@ días. No presentarlo como budget aprobado mientras una parte no esté `locked`.
   `NOT removed AND NOT reference`. El **general** es la suma de las partes: un
   deal está en una sola parte.
 - **Líneas `reference`** = deals New / XSell presupuestados en Origination que
-  se muestran en \$0 y bloqueados en la Retention de su portfolio.
+  se muestran en USD 0 y bloqueados en la Retention de su portfolio.
   **Excluirlas siempre**: duplican la línea de Origination.
 - **Retention** = Renewal + Upsell; **Origination** = New + XSell. Retention de
   PS va por portfolio; Origination de PS va por región.
@@ -244,9 +233,10 @@ días. No presentarlo como budget aprobado mientras una parte no esté `locked`.
   (`hubspot.deals.sls_deal_region`: North America; LATAM y Mexico → LATAM). Si
   el deal no tiene región, se usa el continente de la cuenta (en deals (HS), el
   de la compañía de HubSpot). México es LATAM.
-- **Mode Params**: revenue = unweighted × tasa realista / 100. La tasa sale del
-  par (stage, type) en `hubspot.conversion_rates` y viene en escala 0–100;
-  si es menor a 60, el mes cuenta 0. **Manual**: el monto cargado, al 100%.
+- **Mode Params**: revenue = unweighted × tasa realista / 100. La tasa de
+  `hubspot.conversion_rates` corresponde al par (stage, type) y se expresa de 0
+  a 100. Si es menor a 60, el mes cuenta 0. **Manual**: el monto cargado, al
+  100%.
 - **Origin `added`**: deals que no están en HubSpot. Son "Existing client"
   (cuenta de la parte, en la base `planned_deal`) o "Target (generic)" (sin
   cliente ni cuenta, `target_deal`).

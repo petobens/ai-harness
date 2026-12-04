@@ -92,9 +92,9 @@ committee (por ciclo) 1─N committee_member
   `value_positive_mindset_score`): son texto con la misma escala. En committee,
   ciclo 7, solo aparecen `exceeds` y `meets`. Cada uno tiene su `_comment`.
 - `self_reviews` también tiene `orientation_score`, además de
-  `career_preferences`. Para el resultado final, usar el de **committee**. Que
-  committee es la evaluación final sigue siendo un supuesto: ver
-  `pendientes.md`.
+  `career_preferences`. Al informar el score del comité, identificar la fuente
+  como `committee_reviews`. Sigue pendiente confirmar si constituye la
+  evaluación final (ver `pendientes.md`).
 - **No promediar estos scores como números.** Si hace falta un índice, definir
   el mapeo explícitamente y declararlo en la respuesta.
 - `private_general_comments` (lead y committee) es **privado**: no exponerlo en
