@@ -1,11 +1,10 @@
 ---
 name: write-changelog
 description: >-
-    Writes a Keep a Changelog-style entry from git commit messages. Use when
-    asked to generate a changelog or release notes from recent commits or a
-    set of commits.
+    Writes reader-focused changelogs and release notes grouped by the impact of
+    each change. Use when asked to summarize commits or revise a changelog.
 metadata:
-    short-description: Generate a Keep a Changelog entry from commits
+    short-description: Write release notes grouped by reader impact
     category: git
     requires:
         bins:
@@ -14,53 +13,37 @@ metadata:
 
 # Write Changelog
 
-Act as a release manager. Write a changelog entry in the
-[Keep a Changelog](https://keepachangelog.com/en/1.0.0/) style from a set of
-commit messages.
+Read the target repository's changelog and release instructions. Return a draft
+unless the user asks to edit the file. Preserve the project's version headings,
+release dates, and any format required by its release workflow.
 
-## Commits
+Use the commits or range requested. By default, review changes since the latest
+release tag on the current branch, or the branch history for a first release.
+Check diffs and merged PRs when a commit subject leaves the outcome unclear.
+Place pending changes under `## [Unreleased]`. For dated releases, use the
+repository's format or default to `## [<version>] - <YYYY-MM-DD>`.
 
-If the request names a repository path, run every git command in it with
-`git -C <path> ...`; otherwise use the current directory.
+## Release sections
 
-Determine which commits to summarize from the request:
+Follow the repository's requested categories. Otherwise, use the following
+headings in order and omit empty sections:
 
-- A list of commit SHAs: read each with
-  `git show --no-patch --format=%B <SHA>`.
-- Since the last release (default): find the latest tag with
-  `git describe --tags --abbrev=0`, then list commits with
-  `git log <tag>..HEAD --format=%H` and read each message as above.
+- **Breaking changes** for changes that require readers to migrate. Name the
+  affected command, API, or behavior and explain what to do.
+- **Features** for new capabilities and meaningful enhancements.
+- **Bug fixes** for corrections to existing behavior.
+- **Performance improvements** for changes that reduce runtime or resource use.
+  Include measurements when the source provides them.
+- **Security** for vulnerabilities and security-relevant changes. Retain
+  advisory links when available.
+- **Other changes** for notable reader-facing changes that fit nowhere else.
 
-If a `CHANGELOG.md` exists at the repo root, read it to infer the next version
-and match its existing style. Do not edit the file; output the entry only.
+Write one short bullet per outcome. Combine related commits and put each outcome
+in a single section. Include routine tooling updates only when they matter to
+the intended audience.
 
-## Rules
-
-- Start with a version header in this exact format:
-  `## [<version>] - <YYYY-MM-DD>`. Use today's date; infer the version from
-  context, or use `Unreleased`.
-- Group changes under the appropriate sections: "Added", "Changed", "Fixed",
-  "Removed", etc. Omit sections with no changes.
-- Write one concise bullet per commit summarizing the main change; combine
-  similar changes into a single bullet where possible.
-- Do not repeat the same information across sections.
-- Do not include commit SHAs or author names.
-
-## Example
-
-```markdown
-## [1.4.0] - 2026-01-14
-
-### Added
-
-- Introduced user authentication module.
-- Added password reset functionality.
-
-### Changed
-
-- Updated the login page UI for better accessibility.
-
-### Fixed
-
-- Fixed crash on login page when credentials are missing.
-```
+End each bullet with a parenthesized link to the implementing PR, or to the
+commit when there is no PR. Keep these links together on the final source line
+of the sentence. Use the PR number or abbreviated SHA as the link text and the
+full SHA in commit URLs. Verify references against the repository history.
+Leave pending work unlinked until a PR or commit exists.
